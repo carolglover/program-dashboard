@@ -1,0 +1,197 @@
+
+
+<h2 class="sr-only">Program portfolio dashboard showing overall completion by portfolio and each program's position in a five-step workflow</h2>
+
+<style>
+  .dash { padding: 1rem 0; font-family: var(--font-sans); }
+  .section-label { font-size: 13px; color: var(--color-text-secondary); font-weight: 500; margin: 0 0 10px; }
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .metric-card { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 14px 16px; }
+  .metric-label { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 4px; }
+  .metric-value { font-size: 22px; font-weight: 500; color: var(--color-text-primary); margin: 0; }
+  .metric-sub { font-size: 12px; color: var(--color-text-secondary); margin: 4px 0 0; }
+  .card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .tower-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .tower-name { font-size: 13px; color: var(--color-text-primary); width: 130px; flex-shrink: 0; }
+  .bar-track { flex: 1; background: var(--color-background-secondary); border-radius: 4px; height: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .tower-pct { font-size: 13px; color: var(--color-text-secondary); width: 36px; text-align: right; flex-shrink: 0; }
+  .tower-count { font-size: 12px; color: var(--color-text-tertiary); width: 64px; text-align: right; flex-shrink: 0; }
+  .filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1rem; align-items: center; }
+  .filter-label { font-size: 13px; color: var(--color-text-secondary); }
+  select { font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  th { text-align: left; color: var(--color-text-secondary); font-weight: 500; font-size: 12px; padding: 0 6px 8px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  td { padding: 10px 6px 10px 0; border-bottom: 0.5px solid var(--color-border-tertiary); color: var(--color-text-primary); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  .col-tower { width: 18%; }
+  .col-program { width: 22%; }
+  .col-flow { width: 60%; }
+  .steps { display: flex; align-items: center; gap: 0; width: 100%; }
+  .step { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; }
+  .step-connector { position: absolute; top: 10px; left: calc(-50% + 10px); right: calc(50% + 10px); height: 2px; background: var(--color-border-tertiary); z-index: 0; }
+  .step-connector.done { background: #1D9E75; }
+  .step-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--color-border-tertiary); background: var(--color-background-primary); z-index: 1; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .step-dot.done { background: #1D9E75; border-color: #1D9E75; }
+  .step-dot.active { background: #185FA5; border-color: #185FA5; }
+  .step-dot.done i, .step-dot.active i { color: #fff; font-size: 11px; }
+  .step-label { font-size: 10px; color: var(--color-text-tertiary); text-align: center; margin-top: 4px; line-height: 1.3; max-width: 60px; }
+  .step-label.done { color: #0F6E56; }
+  .step-label.active { color: #185FA5; font-weight: 500; }
+</style>
+
+<div class="dash">
+
+<p class="section-label">Org-wide summary</p>
+<div class="metric-grid" id="summary-cards"></div>
+
+<p class="section-label">Completion by portfolio</p>
+<div class="card" id="tower-bars"></div>
+
+<p class="section-label">Program detail</p>
+<div class="filter-row">
+  <span class="filter-label">Portfolio:</span>
+  <select id="tower-filter" onchange="renderTable()">
+    <option value="All">All portfolios</option>
+  </select>
+  <span class="filter-label" style="margin-left:8px;">Step:</span>
+  <select id="step-filter" onchange="renderTable()">
+    <option value="All">All steps</option>
+  </select>
+</div>
+<div class="card" style="padding: 0.75rem 1.25rem;">
+  <table>
+    <thead>
+      <tr>
+        <th class="col-tower">Portfolio</th>
+        <th class="col-program">Program</th>
+        <th class="col-flow">Progress</th>
+      </tr>
+    </thead>
+    <tbody id="prog-table"></tbody>
+  </table>
+</div>
+
+</div>
+
+<script>
+const TOWERS = [
+  { name: 'Workforce Dev', color: '#185FA5' },
+  { name: 'Community Outreach', color: '#0F6E56' },
+  { name: 'Research & Eval', color: '#534AB7' },
+  { name: 'Policy & Advocacy', color: '#993C1D' },
+  { name: 'Partnerships', color: '#854F0B' },
+  { name: 'Capacity Building', color: '#993556' },
+];
+
+const STEPS = ['Job map creation', 'Validation', 'Fielding survey', 'Analysis', 'Complete'];
+
+const PROGRAMS = [
+  { name: 'Job Readiness Training',      tower: 'Workforce Dev',      step: 2 },
+  { name: 'Apprenticeship Pipeline',     tower: 'Workforce Dev',      step: 0 },
+  { name: 'Digital Skills Initiative',   tower: 'Workforce Dev',      step: 3 },
+  { name: 'Neighborhood Engagement',     tower: 'Community Outreach', step: 2 },
+  { name: 'Volunteer Network',           tower: 'Community Outreach', step: 1 },
+  { name: 'Rural Outreach Pilot',        tower: 'Community Outreach', step: 0 },
+  { name: 'Program Impact Study',        tower: 'Research & Eval',    step: 3 },
+  { name: 'Data Systems Audit',          tower: 'Research & Eval',    step: 4 },
+  { name: 'Equity Metrics Framework',    tower: 'Research & Eval',    step: 3 },
+  { name: 'Legislative Briefings',       tower: 'Policy & Advocacy',  step: 2 },
+  { name: 'Coalition Building',          tower: 'Policy & Advocacy',  step: 1 },
+  { name: 'Public Comment Campaign',     tower: 'Policy & Advocacy',  step: 4 },
+  { name: 'Anchor Org MOU',             tower: 'Partnerships',        step: 3 },
+  { name: 'Cross-Sector Symposium',      tower: 'Partnerships',       step: 0 },
+  { name: 'Leadership Academy',          tower: 'Capacity Building',  step: 2 },
+  { name: 'Staff Dev Series',            tower: 'Capacity Building',  step: 1 },
+];
+
+function stepPct(step) {
+  return Math.round((step / (STEPS.length - 1)) * 100);
+}
+
+function renderSummary() {
+  const total = PROGRAMS.length;
+  const avgPct = Math.round(PROGRAMS.reduce((a, p) => a + stepPct(p.step), 0) / total);
+  const complete = PROGRAMS.filter(p => p.step === 4).length;
+  const inFlight = PROGRAMS.filter(p => p.step > 0 && p.step < 4).length;
+  const notStarted = PROGRAMS.filter(p => p.step === 0).length;
+  document.getElementById('summary-cards').innerHTML = `
+    <div class="metric-card"><p class="metric-label">Overall completion</p><p class="metric-value">${avgPct}%</p><p class="metric-sub">across all programs</p></div>
+    <div class="metric-card"><p class="metric-label">Total programs</p><p class="metric-value">${total}</p><p class="metric-sub">across 6 portfolios</p></div>
+    <div class="metric-card"><p class="metric-label">In progress</p><p class="metric-value">${inFlight}</p><p class="metric-sub">active now</p></div>
+    <div class="metric-card"><p class="metric-label">Complete</p><p class="metric-value">${complete}</p><p class="metric-sub">finished</p></div>
+    <div class="metric-card"><p class="metric-label">Not started</p><p class="metric-value">${notStarted}</p><p class="metric-sub">at step 1</p></div>
+  `;
+}
+
+function renderTowers() {
+  let html = '';
+  TOWERS.forEach(t => {
+    const progs = PROGRAMS.filter(p => p.tower === t.name);
+    const avg = progs.length ? Math.round(progs.reduce((a, p) => a + stepPct(p.step), 0) / progs.length) : 0;
+    html += `<div class="tower-row">
+      <span class="tower-name">${t.name}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${avg}%; background:${t.color};"></div></div>
+      <span class="tower-pct">${avg}%</span>
+      <span class="tower-count">${progs.length} program${progs.length !== 1 ? 's' : ''}</span>
+    </div>`;
+  });
+  document.getElementById('tower-bars').innerHTML = html;
+}
+
+function populateFilters() {
+  const tf = document.getElementById('tower-filter');
+  TOWERS.forEach(t => {
+    const o = document.createElement('option');
+    o.value = t.name; o.textContent = t.name;
+    tf.appendChild(o);
+  });
+  const sf = document.getElementById('step-filter');
+  STEPS.forEach((s, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = s;
+    sf.appendChild(o);
+  });
+}
+
+function renderSteps(currentStep) {
+  let html = '<div class="steps">';
+  STEPS.forEach((label, i) => {
+    const done = i < currentStep;
+    const active = i === currentStep;
+    const connectorDone = i > 0 && i <= currentStep;
+    html += `<div class="step">
+      ${i > 0 ? `<div class="step-connector${connectorDone ? ' done' : ''}"></div>` : ''}
+      <div class="step-dot${done ? ' done' : active ? ' active' : ''}">
+        ${done ? '<i class="ti ti-check" aria-hidden="true"></i>' : active ? '<i class="ti ti-player-play" aria-hidden="true"></i>' : ''}
+      </div>
+      <span class="step-label${done ? ' done' : active ? ' active' : ''}">${label}</span>
+    </div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderTable() {
+  const tf = document.getElementById('tower-filter').value;
+  const sf = document.getElementById('step-filter').value;
+  let filtered = PROGRAMS;
+  if (tf !== 'All') filtered = filtered.filter(p => p.tower === tf);
+  if (sf !== 'All') filtered = filtered.filter(p => p.step === parseInt(sf));
+  let html = '';
+  filtered.forEach(p => {
+    html += `<tr>
+      <td class="col-tower" style="color:var(--color-text-secondary);">${p.tower}</td>
+      <td class="col-program" style="font-weight:500;">${p.name}</td>
+      <td class="col-flow">${renderSteps(p.step)}</td>
+    </tr>`;
+  });
+  if (!html) html = `<tr><td colspan="3" style="color:var(--color-text-secondary); padding: 16px 0;">No programs match this filter.</td></tr>`;
+  document.getElementById('prog-table').innerHTML = html;
+}
+
+renderSummary();
+renderTowers();
+populateFilters();
+renderTable();
+</script>
